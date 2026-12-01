@@ -139,6 +139,8 @@ class PropagationRegister:
                 return json.loads(encoded)
             session, turn, scope, anchor = conversation
             old = db.execute('SELECT revision,message FROM topics WHERE viewer=? AND dialog=?',(actor,session)).fetchone()
-            if old is None or (manifest_revision.cursor,turn)>old:
+            # A turn advances the plan only forward: retrying an earlier ticket
+            # (even after a publication) must not roll back a newer confirmed plan.
+            if old is None or turn > old[1] or (turn == old[1] and manifest_revision.cursor > old[0]):
                 db.execute('REPLACE INTO topics VALUES (?,?,?,?,?,?)',(actor,session,manifest_revision.cursor,scope,turn,anchor))
             return json.loads(encoded)

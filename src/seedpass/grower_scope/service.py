@@ -1,8 +1,13 @@
 from collections import Counter
 from dataclasses import replace
-from ..domain import InputError
+from ..domain import InputError, matches_crop
 from .contracts import HoldIndex
 from .restrictions import allowed, explain_constraints, extra_gate
+
+
+def _plan(query):
+    plan = query.propagation_plan.get('_plan', {})
+    return plan if isinstance(plan, dict) else {}
 
 
 def filter_records(query, source, frame):
@@ -11,6 +16,8 @@ def filter_records(query, source, frame):
     holds = HoldIndex.parse(frame.data.get('holds',()))
     denials = Counter({'invalid-restriction':holds.invalid} if holds.invalid else {})
     propagation_plan = frame.data.get('config',{})
+    plan = _plan(query)
+    crop = plan.get('crop', '') if plan.get('strict', True) else ''
     results = []
     for item in source.records:
         if holds.blocked(item,query):
@@ -25,10 +32,13 @@ def filter_records(query, source, frame):
         except InputError:
             denials['invalid-operational-metadata'] += 1
             continue
-        if approved.allowed:
-            results.append(replace(item,propagation_data={**item.propagation_data,**approved.enrichment}))
-        else:
+        if not approved.allowed:
             denials.update(approved.diagnostics)
+            continue
+        if crop and not matches_crop(item, crop):
+            denials['crop-mismatch'] += 1
+            continue
+        results.append(replace(item,propagation_data={**item.propagation_data,**approved.enrichment}))
     return tuple(results),dict(denials)
 
 

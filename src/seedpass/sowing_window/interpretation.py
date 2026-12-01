@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from ..domain import InputError, integer, wording
+from ..domain import FollowUp, InputError, continuation, integer, wording
 from .contracts import Expansion, Window, cleaned_words, configured
 
 
@@ -26,15 +26,53 @@ class IntakeWindow:
         return max(0, self.window.start-self.flexibility), self.window.stop+self.flexibility
 
 
+def known_crops(frame):
+    """Crop names the released catalogue states, plus any configured vocabulary."""
+    names = []
+    config = frame.data.get('config', {})
+    listed = config.get('crops', []) if isinstance(config, dict) else []
+    for item in listed if isinstance(listed, list) else []:
+        if isinstance(item, str) and item.strip():
+            names.append(item.strip())
+    for raw in frame.data.get('records', []):
+        if not isinstance(raw, dict):
+            continue
+        meta = raw.get('meta', {})
+        if isinstance(meta, dict):
+            stated = meta.get('crop')
+            if isinstance(stated, str) and stated.strip():
+                names.append(stated.strip())
+            elif isinstance(stated, list):
+                names.extend(name.strip() for name in stated if isinstance(name, str) and name.strip())
+        for tag in raw.get('tags', []) if isinstance(raw.get('tags'), list) else []:
+            if isinstance(tag, str) and tag.casefold().startswith('crop:'):
+                names.append(tag.split(':', 1)[1].strip())
+    return tuple(dict.fromkeys(name for name in names if name))
+
+
 def interpret(query, frame, hint):
     config = configured(frame, 'window')
     request = IntakeWindow.requested(query.propagation_plan, query.at, config)
     venue = wording(query.propagation_plan.get('zone', ''), 'zone', 64)
     propagation_plan = query.propagation_plan | {'window': list(request.available()), 'zone': venue}
     propagation_plan['preferred_window'] = [request.window.start, request.window.stop]
+    plan = continuation(query, known_crops(frame), FollowUp.decode(hint))
+    if plan.purpose:
+        propagation_plan['purpose'] = plan.purpose
+    propagation_plan['crop'] = plan.crop
+    propagation_plan['_plan'] = {'crop': plan.crop, 'purpose': plan.purpose,
+                                 'carried': plan.carried, 'strict': plan.strict}
+    seeds = list(query.seed_keywords)
+    if plan.crop and plan.crop.casefold() not in query.text.casefold():
+        seeds.append(plan.crop)
+    # A continuing plan keeps the earlier search terms so a sparse refinement like
+    # "early-maturing" still reaches the accessions the plan was about.
+    if plan.carried:
+        seeds.extend(plan.keywords)
+    seeds = tuple(dict.fromkeys(seeds))
     cleaned = cleaned_words(propagation_plan.get('tags', []), 'intake tags')
-    plan = Expansion(query.seed_keywords, () if request.explicit else ('default-window',))
-    return plan.extend(*cleaned), propagation_plan
+    expansion = Expansion(seeds, () if request.explicit else ('default-window',))
+    return expansion.extend(*cleaned), propagation_plan
 
 
 def compare_windows(values, opening):

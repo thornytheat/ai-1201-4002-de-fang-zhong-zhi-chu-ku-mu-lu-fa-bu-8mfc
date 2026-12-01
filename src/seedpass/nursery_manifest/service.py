@@ -1,7 +1,24 @@
 from collections import defaultdict
-from ..domain import InputError, fingerprint
+from ..domain import FollowUp, InputError, fingerprint
 from .contracts import Instruction
 from .outcome import checks_for, issue, ops_check
+
+
+def plan_anchor(query):
+    """Describe the selection plan this receipt locks in for later turns.
+
+    The crop is the durable handle a later turn can restate; when no crop is
+    recognised the turn's own search terms stand in, so a sparse refinement can
+    still reach what the plan was about.
+    """
+    plan = query.propagation_plan.get('_plan', {})
+    plan = plan if isinstance(plan, dict) else {}
+    crop = plan.get('crop', '')
+    crop = crop if isinstance(crop, str) else ''
+    purpose = plan.get('purpose', '')
+    purpose = purpose if isinstance(purpose, str) else ''
+    keywords = (crop,) if crop else tuple(query.seed_keywords)
+    return FollowUp(crop, purpose, keywords).encode()
 
 
 def finalize(query, ordering, source, frame, explanations, denials):
@@ -11,12 +28,16 @@ def finalize(query, ordering, source, frame, explanations, denials):
     if type(decision) is not Instruction:
         raise InputError('issue a structured handoff')
     point = frame.manifest_revision
+    plan = query.propagation_plan.get('_plan', {})
+    plan = plan if isinstance(plan, dict) else {}
     operational = {'status':decision.status,'items':decision.items,'checks':decision.checks,'details':decision.details}
     audit_source = {'cursor':point.cursor,'generation':point.generation,'edition_digest':point.digest,
-                    'notes':query.intake_notes, 'exclusions':denials,'retrieval':explanations,'ordering':ordering.lot_summary}
+                    'notes':query.intake_notes, 'exclusions':denials,'retrieval':explanations,'ordering':ordering.lot_summary,
+                    'plan':{'crop':plan.get('crop',''),'purpose':plan.get('purpose',''),
+                            'carried':plan.get('carried') is True,'strict':plan.get('strict',True) is not False}}
     operational.update(audit_source,reason=ordering.cause,source_quarantine_count=len(source.quarantine_log))
     operational.update(operational_checks=checks_for(decision),shift_readiness=ops_check(query.propagation_plan,decision.items))
-    return operational,decision.anchor
+    return operational,plan_anchor(query)
 
 
 def receipt_identity(raw, query, manifest_revision):

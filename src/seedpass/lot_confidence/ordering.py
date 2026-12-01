@@ -1,5 +1,5 @@
 from dataclasses import replace
-from ..domain import InputError, number, string_set
+from ..domain import InputError, matches_crop, number, string_set
 from .contracts import Selection, sigmoid
 
 
@@ -20,6 +20,24 @@ def read_features(record, config):
     return sigmoid((value-pivot)/temperature), source
 
 
+def crop_prior(query, record, config):
+    """A ranking-only bonus for carrying a prior crop into a softer follow-up.
+
+    Only a turned-over plan is rewarded: once a turn names a different crop the
+    prior bonus no longer applies, so a stale preference cannot outvote the crop
+    the grower just asked for.
+    """
+    plan = query.propagation_plan.get('_plan')
+    if not isinstance(plan, dict):
+        return 0.0
+    crop = plan.get('crop')
+    if not isinstance(crop, str) or not crop or plan.get('carried') is not True:
+        return 0.0
+    if not matches_crop(record, crop):
+        return 0.0
+    return number(config.get('crop_bonus', .05), 'crop bonus', 0, 1)
+
+
 def choose(query, offers, source, tune, config):
     floor = number(config.get('probability_floor', .15), 'probability floor', 0, 1)
     scored = []
@@ -35,7 +53,11 @@ def choose(query, offers, source, tune, config):
             continue
         recall, recent = tune.values(hit, query)
         weight = .67*estimated + .23*recall/(1+recall) + .1*recent
+        bonus = crop_prior(query, hit.record, config)
+        weight += bonus
         signals = hit.passport_basis | {'calibrated_probability':round(estimated, 6),'feature_source':origin}
+        if bonus:
+            signals['carried_crop_prior'] = round(bonus, 6)
         scored.append(replace(hit, score=weight, passport_basis=signals))
     if not scored:
         return Selection.absent('no-reliable-feature', exclusions=exclusions)

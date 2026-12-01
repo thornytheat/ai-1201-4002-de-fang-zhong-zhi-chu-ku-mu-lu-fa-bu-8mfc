@@ -56,6 +56,9 @@ def catalogue_metadata(submitted):
     if 'lot' in submitted:
         lot = submitted['lot']
         checked['lot'] = wording(lot, 'lot', 120)
+    if 'crop' in submitted:
+        crop = submitted['crop']
+        checked['crop'] = wording(crop, 'crop', 80)
     if 'viability_until' in submitted:
         viability_until = submitted['viability_until']
         checked['viability_until'] = integer(viability_until, 'viability until', 0, 4503599627370496)

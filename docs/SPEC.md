@@ -8,6 +8,15 @@
 `POST /dispatch/batch` 接收最多 30 个无会话请求，返回逐条结果与汇总。
 `POST /dispatch/inspect` 返回查询归一、来源、许可过滤、召回和排序的统计，需要运营角色。
 
+## 续查与选种计划
+
+同一 `session` 的后续 `turn` 会用上一轮回执里保存的选种计划，回执的 `plan` 字段显示当轮生效的`crop`、`purpose`、`carried` 与 `strict`。
+当轮可用 `context.crop` 字段显式更新作物；没有显式作物时，文本中出现归档里已知的作物名也会更新作物。
+指定新的作物会让旧作物的排序加成失效；重复同一作物则沿用旧排序加成。只说“早熟”这类补充、没有改口作物时，继续沿用作物的硬性约束。
+只说“换个抗倒伏的”这类替换措辞时，作物只作为排序偏好（`strict` 为 `false`），护照依据更强的其他作物仍可入选。
+`purpose` 未在当轮重述时沿用上一轮。重试旧 `turn` 返回原回执，且不会覆盖已经确认的更新轮次。
+档案记录可在 `meta.crop`、`tags` 的 `crop:` 前缀或 `config.crops` 中声明作物词表。
+
 ## 发布与回滚
 
 `POST /publications` 需要 `expected_cursor`、`effective` 和 `patch`。

@@ -11,6 +11,8 @@
 | M5 | lot_confidence | 择优与明确降级 | `src/seedpass/lot_confidence/ordering.py` | `tests/test_lot_confidence.py` |
 | M6 | nursery_manifest | 产出操作回执并汇总 | `src/seedpass/nursery_manifest/outcome.py` | `tests/test_nursery_manifest.py` |
 
+续查的选种计划由 `src/seedpass/domain.py` 的 `FollowUp`/`continuation` 统一计算，`tests/test_followup_plan.py` 覆盖作物延续、改口、软性替换与重试。
+
 ## 退化边界
 
 | 边界 | 输入 | 风险 | 处理 | 代码位置 | 测试 |
@@ -23,5 +25,7 @@
 | TRAP-23 | 临时限制结束时刻 | 相邻窗口被重复禁用 | 使用半开窗口 | `src/seedpass/grower_scope/contracts.py` | `tests/test_grower_scope.py::TestGate::test_half_open_control_window` |
 | TRAP-19 | 全局和单记录限制同时命中 | 规则顺序改变处理结果 | 统一按阶段过滤并对结果归因 | `src/seedpass/grower_scope/service.py` | `tests/test_grower_scope.py::TestGate::test_overlapping_rules_are_order_independent` |
 | TRAP-53 | 长短和空查询混合批请求 | 候选统计相互影响 | 独立计算候选和排序证据 | `src/seedpass/nursery_manifest/service.py` | `tests/test_nursery_manifest.py::TestWorkflow::test_online_and_separate_batch_agree` |
+| TRAP-57 | 续查沿用旧作物条件 | 改口后旧作物加成仍压过新意图 | 选种计划区分硬性作物与排序偏好，改口作物使旧加成失效 | `src/seedpass/domain.py` | `tests/test_followup_plan.py::FollowUpDesk::test_new_crop_updates_plan_and_drops_old_bonus` |
+| TRAP-58 | 重试旧单与已确认新意图 | 旧单回执覆盖后续轮次 | 会话计划只向前推进，重试返回原回执 | `src/seedpass/ledger.py` | `tests/test_followup_plan.py::FollowUpDesk::test_retry_keeps_receipt_and_confirmed_intent` |
 
 运营员可使用 inspect 查看切换前后的诊断。人工处理、禁售和权限缺失由服务使用同一套查询链路产生。

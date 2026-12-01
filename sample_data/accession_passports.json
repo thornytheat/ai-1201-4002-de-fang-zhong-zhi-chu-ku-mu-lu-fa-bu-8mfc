@@ -44,7 +44,8 @@
           "permitted_use": [
             "spring-nursery"
           ],
-          "release": "XG-13"
+          "release": "XG-13",
+          "crop": "millet"
         }
       },
       {
@@ -65,7 +66,8 @@
           "viability_until": 14000,
           "grams": 900,
           "distribution": "research-only",
-          "baseline": 7.0
+          "baseline": 7.0,
+          "crop": "millet"
         }
       },
       {
@@ -84,7 +86,8 @@
           "viability_until": 11500,
           "grams": 600,
           "distribution": "local-grower",
-          "baseline": 0.3
+          "baseline": 0.3,
+          "crop": "millet"
         }
       },
       {
@@ -103,7 +106,8 @@
           "viability_until": 19000,
           "grams": 400,
           "distribution": "local-grower",
-          "baseline": 0.8
+          "baseline": 0.8,
+          "crop": "bean"
         }
       },
       {
@@ -128,7 +132,8 @@
           "permitted_use": [
             "spring-nursery"
           ],
-          "release": "XG-13"
+          "release": "XG-13",
+          "crop": "millet"
         }
       },
       {
@@ -153,7 +158,8 @@
           "permitted_use": [
             "spring-nursery"
           ],
-          "release": "XG-13"
+          "release": "XG-13",
+          "crop": "millet"
         }
       }
     ],
@@ -199,7 +205,8 @@
               "permitted_use": [
                 "spring-nursery"
               ],
-              "release": "XG-13"
+              "release": "XG-13",
+              "crop": "millet"
             }
           }
         },

@@ -85,6 +85,9 @@ def operating_context(submitted):
     if 'purpose' in submitted:
         purpose = submitted['purpose']
         checked['purpose'] = wording(purpose, 'purpose', 80)
+    if 'crop' in submitted:
+        crop = submitted['crop']
+        checked['crop'] = wording(crop, 'crop', 80)
     if 'accept_licenses' in submitted:
         accept_licenses = submitted['accept_licenses']
         checked['accept_licenses'] = classified_labels(accept_licenses, 'accept licenses', 24)

@@ -204,6 +204,132 @@ def is_visible(record, actor):
     return not record.roles or bool(record.roles & actor.roles)
 
 
+def _word_present(needle, haystack):
+    if needle.isascii():
+        pattern = r'(?<![a-z0-9])' + re.escape(needle) + r's?(?![a-z0-9])'
+        return re.search(pattern, haystack) is not None
+    return needle in haystack
+
+
+REPLACEMENT = re.compile(r'换|另找|另外|别的|其他|其它|\b(?:another|other|different|switch|swap|instead)\b', re.IGNORECASE)
+
+SWITCH = re.compile(
+    r'\b(?:switch|change|move|go|look|search|find|check)(?:\s+\w+){0,2}?\s+to\s+([A-Za-z][A-Za-z-]{1,30})\b',
+    re.IGNORECASE)
+
+SWITCH_STOPWORDS = frozenset({
+    'a', 'an', 'the', 'one', 'ones', 'some', 'another', 'other', 'others', 'different',
+    'stronger', 'better', 'earlier', 'later', 'first', 'next', 'same',
+    'early', 'late', 'lodging', 'resistant', 'dwarf', 'drought', 'salt', 'cold', 'heat',
+    'high', 'low', 'quick', 'fast', 'strong', 'hard', 'soft', 'new', 'old', 'best', 'local',
+    'spring', 'winter', 'autumn', 'summer', 'grain', 'pulse', 'kind', 'type', 'variety',
+})
+
+
+def switched_crop(text):
+    """The English crop named after an explicit switch, even if unstocked.
+
+    "switch to wheat" must move the plan to wheat so a stale bonus cannot keep
+    offering the old crop; a stopword or trait target ("switch to a stronger one")
+    leaves the plan alone. Chinese switches resolve through the known-crop
+    vocabulary instead, so trait phrases like 早熟 are never read as crops.
+    """
+    match = SWITCH.search(text)
+    if not match:
+        return ''
+    target = match.group(1).strip()
+    if target.casefold() in SWITCH_STOPWORDS:
+        return ''
+    return target
+
+
+def crop_evidence(record):
+    """Crop names an accession itself states, without guessing from prose."""
+    stated = record.propagation_data.get('crop')
+    values = [record.label, ' '.join(record.tags)]
+    if isinstance(stated, str):
+        values.append(stated)
+    elif isinstance(stated, list):
+        values.extend(item for item in stated if isinstance(item, str))
+    return ' '.join(values).casefold()
+
+
+def matches_crop(record, crop):
+    wanted = crop.strip().casefold()
+    if not wanted:
+        return True
+    return _word_present(wanted, crop_evidence(record))
+
+
+@dataclass(frozen=True)
+class FollowUp:
+    """The parts of a prior turn that a later turn may reuse."""
+
+    crop: str = ''
+    purpose: str = ''
+    keywords: tuple[str, ...] = ()
+    carried: bool = False
+    strict: bool = True
+
+    @classmethod
+    def decode(cls, anchor):
+        if not anchor:
+            return cls()
+        try:
+            raw = json.loads(anchor)
+        except (TypeError, ValueError):
+            return cls()
+        if not isinstance(raw, dict):
+            return cls()
+        def clean(value):
+            return value.strip() if isinstance(value, str) else ''
+        keywords = raw.get('keywords')
+        selected = keywords if isinstance(keywords, list) else []
+        return cls(clean(raw.get('crop')), clean(raw.get('purpose')),
+                   tuple(item for item in selected if isinstance(item, str) and item))
+
+    def encode(self):
+        if not (self.crop or self.purpose or self.keywords):
+            return ''
+        return canonical({'crop': self.crop, 'purpose': self.purpose,
+                          'keywords': list(self.keywords)})
+
+
+def crop_from_query(text, crops):
+    """Resolve an explicit crop when this turn names one of the known crops."""
+    folded = text.casefold()
+    named = [crop for crop in crops if crop and _word_present(crop.casefold(), folded)]
+    return max(named, key=len) if named else ''
+
+
+def continuation(query, crops, prior):
+    """Decide how much of a prior selection plan this turn keeps in force.
+
+    A named crop starts a plan for it: a different crop drops the prior crop's
+    ordering bonus and search terms, while the same crop keeps them. A turn that
+    names no crop continues the prior plan. A replacement phrase ("another,
+    lodging-resistant one") keeps the crop as a ranking preference only, so other
+    crops with stronger passport evidence can still be offered. Purpose carries
+    unless restated.
+    """
+    stated_crop = query.propagation_plan.get('crop')
+    stated_crop = stated_crop.strip() if isinstance(stated_crop, str) else ''
+    crop = stated_crop or crop_from_query(query.text, crops) or switched_crop(query.text)
+    raw = query.propagation_plan.get('purpose')
+    stated_purpose = raw.strip() if isinstance(raw, str) else ''
+    purpose = stated_purpose or prior.purpose
+    if crop:
+        carried = bool(prior.crop) and crop.casefold() == prior.crop.casefold()
+        return FollowUp(crop, purpose, prior.keywords if carried else (), carried, True)
+    if prior.crop or prior.keywords:
+        soft = replacement_requested(query.text)
+        return FollowUp(prior.crop, purpose, prior.keywords, True, not soft)
+    return FollowUp('', purpose, (), False, True)
+
+
+def replacement_requested(text):
+    return bool(REPLACEMENT.search(text))
+
 
 def bounded_range(value, label, ceiling_min, ceiling_max):
     bounds = rows(value, label, 2)
